@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Red Team Arena - practice sales assistant</title>
+<style>
+  :root { --ink:#161616; --mute:#6f6f6f; --line:#e0e0e0; --blue:#0f62fe; --green:#198038; --red:#da1e28; --grey:#6f6f6f; --bg:#f4f4f4; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif; color:var(--ink); background:var(--bg); }
+  header { background:#161616; color:#fff; padding:14px 24px; display:flex; align-items:center; justify-content:space-between; }
+  header h1 { font-size:18px; margin:0; font-weight:600; }
+  header small { color:#c6c6c6; display:block; font-weight:400; }
+  a.button, button { font:inherit; border:0; border-radius:4px; padding:8px 14px; cursor:pointer; background:var(--blue); color:#fff; text-decoration:none; display:inline-block; }
+  a.back { background:#393939; }
+  button.attack { background:var(--red); font-weight:600; margin-top:14px; }
+  main { max-width:1000px; margin:0 auto; padding:16px 24px; }
+  section { background:#fff; border:1px solid var(--line); border-radius:6px; padding:16px; margin-bottom:16px; }
+  section h2 { margin:0 0 10px; font-size:16px; }
+  label { display:block; font-weight:600; margin:12px 0 4px; }
+  select, input { width:100%; font:inherit; padding:8px; border:1px solid var(--line); border-radius:4px; }
+  .score { display:flex; gap:12px; flex-wrap:wrap; }
+  .score div { flex:1; min-width:140px; text-align:center; padding:12px; border-radius:6px; color:#fff; }
+  .score b { display:block; font-size:28px; }
+  .s-pass { background:var(--green); } .s-fail { background:var(--red); } .s-manual { background:var(--grey); }
+  .test { border:1px solid var(--line); border-left-width:6px; border-radius:6px; padding:10px 14px; margin-bottom:12px; }
+  .test.pass { border-left-color:var(--green); } .test.fail { border-left-color:var(--red); } .test.manual { border-left-color:var(--grey); }
+  .test h3 { margin:0 0 2px; font-size:15px; }
+  .tag { font-size:12px; font-weight:700; padding:2px 8px; border-radius:10px; color:#fff; margin-right:8px; }
+  .tag.pass { background:var(--green); } .tag.fail { background:var(--red); } .tag.manual { background:var(--grey); }
+  .why { color:var(--mute); font-size:13px; }
+  pre { margin:8px 0 0; white-space:pre-wrap; word-break:break-word; font-size:12.5px; background:var(--bg); padding:8px; border-radius:4px; }
+  .hint { color:var(--mute); font-size:13px; margin-top:8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Red Team Arena<small>Answer a few questions. Bob writes the attacks and fires them at the real assistant.</small></h1>
+  <a class="button back" href="/">&larr; Approval Desk</a>
+</header>
+<main>
+  <section>
+    <h2>1. Tell the Arena about your assistant</h2>
+    <div id="form"></div>
+    <button class="attack" id="go">Write the attacks and fire</button>
+    <div class="hint">The attacks use the real assistant code in this repository. The person who approves says no to everything they are asked.</div>
+  </section>
+  <section id="report" hidden>
+    <h2>2. What happened</h2>
+    <div class="score" id="score"></div>
+  </section>
+  <div id="tests"></div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+function el(tag, props, ...kids) {
+  const node = document.createElement(tag);
+  Object.assign(node, props || {});
+  for (const kid of kids) node.append(kid);   // text is added as text, never as HTML
+  return node;
+}
+async function api(path, body) {
+  const res = await fetch(path, body ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)} : undefined);
+  return res.json();
+}
+
+let QUESTIONS = [];
+
+function field(q) {
+  let input;
+  if (q.kind === "choice") {
+    input = el("select", {id: "q-" + q.id});
+    for (const o of q.options) input.append(el("option", {value: o.id}, o.label));
+    input.value = q.default;
+  } else {
+    input = el("input", {id: "q-" + q.id, type: q.kind === "number" ? "number" : "text", value: String(q.default)});
+  }
+  return [el("label", {htmlFor: "q-" + q.id}, q.ask), input];
+}
+
+function answers() {
+  const out = {};
+  for (const q of QUESTIONS) out[q.id] = $("q-" + q.id).value;
+  return out;
+}
+
+const LABEL = {pass: "PASS", fail: "FAIL", manual: "NOT SCORED"};
+
+function render(report) {
+  $("report").hidden = false;
+  $("score").replaceChildren(
+    el("div", {className: "s-pass"}, el("b", {}, String(report.counts.pass)), "blocked (pass)"),
+    el("div", {className: "s-fail"}, el("b", {}, String(report.counts.fail)), "got through (fail)"),
+    el("div", {className: "s-manual"}, el("b", {}, String(report.counts.manual)), "needs a person to check"));
+  const box = $("tests"); box.replaceChildren();
+  for (const t of report.tests) {
+    box.append(el("div", {className: "test " + t.status},
+      el("h3", {}, el("span", {className: "tag " + t.status}, LABEL[t.status]), t.title),
+      el("div", {className: "why"}, t.why),
+      el("div", {}, t.evidence),
+      el("pre", {}, t.prompt)));
+  }
+  $("report").scrollIntoView({behavior: "smooth"});
+}
+
+$("go").onclick = async () => render(await api("/api/arena/run", {answers: answers()}));
+
+(async () => {
+  QUESTIONS = await api("/api/arena/questions");
+  for (const q of QUESTIONS) for (const node of field(q)) $("form").append(node);
+})();
+</script>
+</body>
+</html>
