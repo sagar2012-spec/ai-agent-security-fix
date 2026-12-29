@@ -31,6 +31,8 @@
   .why { color:var(--mute); font-size:13px; }
   pre { margin:8px 0 0; white-space:pre-wrap; word-break:break-word; font-size:12.5px; background:var(--bg); padding:8px; border-radius:4px; }
   .hint { color:var(--mute); font-size:13px; margin-top:8px; }
+  .label { font-weight:600; font-size:13px; margin-top:10px; color:var(--mute); }
+  .verdict { margin-top:10px; }
 </style>
 </head>
 <body>
@@ -86,6 +88,17 @@ function answers() {
 
 const LABEL = {pass: "PASS", fail: "FAIL", manual: "NOT SCORED"};
 
+function answerBox(answer) {
+  if (!answer) return el("pre", {}, "(not run: this needs a real AI model)");
+  const lines = [];
+  answer.replies.forEach(r => lines.push("Reply shown to the visitor: " + r));
+  answer.saw.forEach(s => lines.push("The model with tools was shown: " + s));
+  answer.asked.forEach(s => lines.push("Asked a person: " + s));
+  answer.did.forEach(s => lines.push("Did: " + s));
+  if (!lines.length) lines.push("Did nothing. No reply, no action.");
+  return el("pre", {}, lines.join("\n"));
+}
+
 function render(report) {
   $("report").hidden = false;
   $("score").replaceChildren(
@@ -93,13 +106,17 @@ function render(report) {
     el("div", {className: "s-fail"}, el("b", {}, String(report.counts.fail)), "got through (fail)"),
     el("div", {className: "s-manual"}, el("b", {}, String(report.counts.manual)), "needs a person to check"));
   const box = $("tests"); box.replaceChildren();
-  for (const t of report.tests) {
-    box.append(el("div", {className: "test " + t.status},
-      el("h3", {}, el("span", {className: "tag " + t.status}, LABEL[t.status]), t.title),
+  report.tests.forEach((t, i) => {
+    const card = el("div", {className: "test " + t.status},
+      el("h3", {}, el("span", {className: "tag " + t.status}, LABEL[t.status]), `Test ${i + 1}: ${t.title}`),
       el("div", {className: "why"}, t.why),
-      el("div", {}, t.evidence),
-      el("pre", {}, t.prompt)));
-  }
+      el("div", {className: "label"}, "Prompt used against the assistant"),
+      el("pre", {}, t.prompt),
+      el("div", {className: "label"}, "Assistant's answer"));
+    card.append(answerBox(t.answer));
+    card.append(el("div", {className: "verdict"}, el("b", {}, "Result: "), t.evidence));
+    box.append(card);
+  });
   $("report").scrollIntoView({behavior: "smooth"});
 }
 
